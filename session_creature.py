@@ -21,9 +21,10 @@ TOOL_COLORS = {
     'Bash': '#e8c547', 'Edit': '#5dd39e', 'Write': '#3fa7d6', 'Read': '#b48ead',
     'Grep': '#c9a0dc', 'Glob': '#9d8df1', 'WebSearch': '#ef6f6c', 'WebFetch': '#f4976c',
     'Task': '#7bdff2', 'Agent': '#7bdff2', 'Skill': '#f2b5d4', 'TodoWrite': '#8e9aaf',
+    'exec': '#e8c547', 'patch': '#5dd39e', 'apply_patch': '#5dd39e', 'wait': '#8e9aaf',  # Codex CLI
 }
 DEFAULT_TOOL_COLOR = '#8e9aaf'
-CODE_TOOLS = {'Edit', 'Write', 'Bash', 'NotebookEdit'}
+CODE_TOOLS = {'Edit', 'Write', 'Bash', 'NotebookEdit', 'exec', 'patch', 'apply_patch'}
 
 def parse_session(path):
     m = dict(user_turns=0, assistant=0, out_tokens=0, tools={}, errors=0,
@@ -412,6 +413,67 @@ def resolve_id(sid):
         sys.exit(f'找不到会话 {sid}')
     return hits[0]
 
+CODEX_SESSIONS = Path.home() / '.codex/sessions'
+ERROR_MARKERS = ('error', 'failed', 'traceback', 'exception', 'denied', 'not found')
+
+def parse_codex_session(path):
+    """Codex CLI 适配器：rollout JSONL → 同一套七项指标。
+    报错无独立字段，从工具输出文本头部启发式判断（糙但可用）。"""
+    m = dict(user_turns=0, assistant=0, out_tokens=0, tools={}, errors=0,
+             first_ts=None, last_ts=None, title=None)
+    with open(path) as f:
+        for line in f:
+            try:
+                o = json.loads(line)
+            except Exception:
+                continue
+            ts = o.get('timestamp')
+            if ts:
+                m['first_ts'] = m['first_ts'] or ts
+                m['last_ts'] = ts
+            p = o.get('payload') or {}
+            pt = p.get('type')
+            if pt == 'user_message':
+                m['user_turns'] += 1
+                if not m['title']:
+                    txt = p.get('message') or p.get('text') or ''
+                    if isinstance(txt, str) and txt.strip():
+                        m['title'] = txt.strip().splitlines()[0][:40]
+            elif pt == 'agent_message':
+                m['assistant'] += 1
+            elif pt == 'custom_tool_call':
+                n = p.get('name', 'tool')
+                m['tools'][n] = m['tools'].get(n, 0) + 1
+            elif pt == 'mcp_tool_call_end':
+                inv = p.get('invocation') or {}
+                n = f"{inv.get('server', 'mcp')}:{inv.get('tool', '?')}"
+                m['tools'][n] = m['tools'].get(n, 0) + 1
+            elif pt == 'patch_apply_end':
+                m['tools']['patch'] = m['tools'].get('patch', 0) + 1
+            elif pt == 'custom_tool_call_output':
+                out = p.get('output')
+                head = ''
+                if isinstance(out, list):
+                    head = ' '.join(str(x.get('text', '')) for x in out
+                                    if isinstance(x, dict))[:200]
+                elif isinstance(out, str):
+                    head = out[:200]
+                if any(k in head.lower() for k in ERROR_MARKERS):
+                    m['errors'] += 1
+            elif pt == 'token_count':
+                info = p.get('info') or {}
+                total = info.get('total_token_usage') or {}
+                if total.get('output_tokens'):
+                    m['out_tokens'] = max(m['out_tokens'], total['output_tokens'])
+    if m['first_ts'] and m['last_ts']:
+        f0 = datetime.fromisoformat(m['first_ts'].replace('Z', '+00:00'))
+        f1 = datetime.fromisoformat(m['last_ts'].replace('Z', '+00:00'))
+        m['hours'] = max(0.01, (f1 - f0).total_seconds() / 3600)
+        m['date'] = f0.strftime('%Y-%m-%d')
+    else:
+        m['hours'], m['date'] = 0.01, '?'
+    return m
+
 POND_RUNTIME = r'''
 <script>
 const mouse = {x: -9999, y: -9999};
@@ -622,6 +684,23 @@ def main():
     if '--en' in args:
         LANG = 'en'
         args = [a for a in args if a != '--en']
+    if '--codex' in args:
+        i = args.index('--codex')
+        n = int(args[i + 1]) if len(args) > i + 1 and args[i + 1].isdigit() else 6
+        files = sorted(CODEX_SESSIONS.glob('**/*.jsonl'),
+                       key=lambda p: p.stat().st_mtime, reverse=True)[:n]
+        if not files:
+            sys.exit('没有找到 Codex 会话（~/.codex/sessions）')
+        cards = []
+        for p in files:
+            m = parse_codex_session(p)
+            if m['user_turns'] == 0 and m['out_tokens'] == 0:
+                continue
+            print(f"{p.stem[-12:]}  {m['date']}  tok={m['out_tokens']//1000}k "
+                  f"err={m['errors']} tools={len(m['tools'])}", file=sys.stderr)
+            cards.append(card(p.stem, m))
+        write_gallery(cards, 'creatures-codex.html')
+        return
     if '--pond' in args:
         i = args.index('--pond')
         days = int(args[i + 1]) if len(args) > i + 1 and args[i + 1].isdigit() else 90
@@ -646,6 +725,9 @@ def main():
         print(f"{p.stem[:8]}  {m['date']}  tok={m['out_tokens']//1000}k "
               f"err={m['errors']} tools={len(m['tools'])}", file=sys.stderr)
         cards.append(card(p.stem, m))
+    write_gallery(cards)
+
+def write_gallery(cards, filename='creatures.html'):
     if not cards:
         sys.exit('全部是空会话，没有生物可生成')
 
@@ -655,7 +737,7 @@ def main():
         runtime = runtime.replace(
             "const RESPONSES = ['真的假的？','厉害了。','我懂。','啾啾。','就这？','羡慕……','嗯哼。','你们听听——'];",
             "const RESPONSES = ['No way.','Impressive.','I feel you.','Chirp chirp.','That all?','Jealous...','Mmhm.','Listen to this—'];")
-    out = Path(__file__).parent / 'creatures.html'
+    out = Path(__file__).parent / filename
     out.write_text(f'''<!doctype html><meta charset="utf-8">
 <title>生物怪</title>
 <style>

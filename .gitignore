@@ -7,3 +7,4 @@ pond.html
 *.png
 __pycache__/
 !docs/pond.png
+creatures-codex.html

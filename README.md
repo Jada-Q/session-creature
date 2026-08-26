@@ -16,7 +16,12 @@ cd session-creature
 python3 session_creature.py --latest --en   # the conversation you just finished
 python3 session_creature.py --en            # your latest 6 sessions, one creature each
 python3 session_creature.py --pond          # the pond: last 90 days as a living calendar
+python3 session_creature.py --codex         # Codex CLI sessions (~/.codex/sessions) instead
 ```
+
+**Supported sources**: Claude Code (full fidelity) and OpenAI Codex CLI (`--codex`; error scars
+are heuristic — Codex logs have no explicit error field). Using another tool? Open an issue and
+tell me which one — an adapter is a ~50-line parser that fills seven numbers.
 
 How a creature grows — every trait comes from real session data:
 
