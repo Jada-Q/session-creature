@@ -1,0 +1,7 @@
+# 生成产物含真实会话标题/客户信息，不进仓
+creatures.html
+pond.html
+.pond_cache.json
+*.mp4
+*.wav
+*.png
