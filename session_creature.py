@@ -11,7 +11,7 @@
       体色=代码浓度(暖聊天→冷代码) / 呼吸=会话规模 / 叫声=种子声纹 / 台词=数据模板(句句可考)
 生成 creatures.html 并自动打开。<10KB 的会话文件视为空会话跳过。
 """
-import json, math, hashlib, random, html, sys, subprocess
+import json, math, hashlib, random, html, sys, webbrowser
 from pathlib import Path
 from datetime import datetime
 
@@ -612,7 +612,7 @@ def build_pond(days):
 <div id="pondbubble"></div>
 {POND_RUNTIME}''')
     print(out)
-    subprocess.run(['open', str(out)])
+    webbrowser.open(out.as_uri())
 
 LANG = 'zh'
 
@@ -685,7 +685,7 @@ def main():
 <div class="grid">{''.join(cards)}</div>
 {runtime}''')
     print(out)
-    subprocess.run(['open', str(out)])
+    webbrowser.open(out.as_uri())
 
 if __name__ == '__main__':
     main()
