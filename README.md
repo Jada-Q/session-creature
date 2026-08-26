@@ -17,7 +17,11 @@ python3 session_creature.py --latest --en   # the conversation you just finished
 python3 session_creature.py --en            # your latest 6 sessions, one creature each
 python3 session_creature.py --pond          # the pond: last 90 days as a living calendar
 python3 session_creature.py --codex         # Codex CLI sessions (~/.codex/sessions) instead
+python3 session_creature.py --en --ja       # generate English + Japanese galleries in one run
 ```
+
+Languages: Chinese (default), English (`--en`), Japanese (`--ja`) — flags combine, one file per
+language (`creatures.html` / `creatures-en.html` / `creatures-ja.html`).
 
 **Supported sources**: Claude Code (full fidelity) and OpenAI Codex CLI (`--codex`; error scars
 are heuristic — Codex logs have no explicit error field). Using another tool? Open an issue and

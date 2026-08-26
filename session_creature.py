@@ -104,10 +104,42 @@ def make_lines_en(m, tools_sorted):
         L.append(f'My human calls me "{m["title"][:24]}".')
     return L
 
+def make_lines_ja(m, tools_sorted):
+    """日本語セリフ — 同じデータ枠、全部実データ"""
+    tok = m['out_tokens'] // 1000
+    L = []
+    e = m['errors']
+    if e >= 50:
+        L.append(f'聞かないで。エラー {e} 発も食らったんだ。')
+        L.append('傷にはぜんぶ物語がある。')
+    elif e >= 10:
+        L.append(f'エラー {e} 発、ぜんぶ勲章。')
+    elif e == 0:
+        L.append('エラーゼロ。ぴっかぴか。')
+    else:
+        L.append(f'エラーは {e} 回だけ。平気平気。')
+    if tools_sorted:
+        n, c = tools_sorted[0]
+        L.append(f'いちばん好きな仕事は {short_tool(n)}、{c} 回やった。')
+    if m['hours'] >= 100:
+        L.append(f'{m["hours"]:.0f} 時間も生きてるベテランだぞ。')
+    elif m['hours'] < 1:
+        L.append(f'生まれて {m["hours"]*60:.0f} 分のひよっこです。')
+    else:
+        L.append(f'{m["hours"]:.1f} 時間生きてきた。')
+    L.append(f'ご主人はぼくの中で {m["user_turns"]} 回しゃべった。')
+    L.append(f'おなかに {tok}k トークン入ってる。')
+    L.append(f'{m["date"]}、あの日のこと覚えてるよ。')
+    if m['title']:
+        L.append(f'ご主人はぼくを「{m["title"][:16]}」って呼ぶ。')
+    return L
+
 def make_lines(m, tools_sorted):
     """台词全部由真实数据模板生成——每句可考"""
     if LANG == 'en':
         return make_lines_en(m, tools_sorted)
+    if LANG == 'ja':
+        return make_lines_ja(m, tools_sorted)
     tok = m['out_tokens'] // 1000
     L = []
     e = m['errors']
@@ -237,6 +269,9 @@ def card(sid, m):
     if LANG == 'en':
         stats = (f"{m['date']} · {m['hours']:.1f}h · you: {m['user_turns']} turns · "
                  f"{m['out_tokens'] / 1000:.0f}k tok · {m['errors']} errors · code {code_ratio:.0%}")
+    elif LANG == 'ja':
+        stats = (f"{m['date']} · {m['hours']:.1f}h · あなた {m['user_turns']} ターン · "
+                 f"{m['out_tokens'] / 1000:.0f}k tok · エラー {m['errors']} · コード率 {code_ratio:.0%}")
     else:
         stats = (f"{m['date']} · {m['hours']:.1f}h · 你 {m['user_turns']} 轮 · "
                  f"{m['out_tokens'] / 1000:.0f}k tok · 报错 {m['errors']} · 代码浓度 {code_ratio:.0%}")
@@ -681,9 +716,16 @@ LANG = 'zh'
 def main():
     global LANG
     args = sys.argv[1:]
-    if '--en' in args:
-        LANG = 'en'
-        args = [a for a in args if a != '--en']
+    langs = [lg for f, lg in (('--en', 'en'), ('--ja', 'ja')) if f in args] or ['zh']
+    args = [a for a in args if a not in ('--en', '--ja')]
+
+    def render(pairs, base):
+        global LANG
+        for lg in langs:
+            LANG = lg
+            suffix = '' if lg == 'zh' else f'-{lg}'
+            write_gallery([card(sid, m) for sid, m in pairs], f'{base}{suffix}.html')
+
     if '--codex' in args:
         i = args.index('--codex')
         n = int(args[i + 1]) if len(args) > i + 1 and args[i + 1].isdigit() else 6
@@ -691,15 +733,15 @@ def main():
                        key=lambda p: p.stat().st_mtime, reverse=True)[:n]
         if not files:
             sys.exit('没有找到 Codex 会话（~/.codex/sessions）')
-        cards = []
+        pairs = []
         for p in files:
             m = parse_codex_session(p)
             if m['user_turns'] == 0 and m['out_tokens'] == 0:
                 continue
             print(f"{p.stem[-12:]}  {m['date']}  tok={m['out_tokens']//1000}k "
                   f"err={m['errors']} tools={len(m['tools'])}", file=sys.stderr)
-            cards.append(card(p.stem, m))
-        write_gallery(cards, 'creatures-codex.html')
+            pairs.append((p.stem, m))
+        render(pairs, 'creatures-codex')
         return
     if '--pond' in args:
         i = args.index('--pond')
@@ -716,7 +758,7 @@ def main():
     if not paths:
         sys.exit('没有找到会话文件')
 
-    cards = []
+    pairs = []
     for p in paths:
         m = parse_session(p)
         if m['assistant'] == 0:
@@ -724,8 +766,20 @@ def main():
             continue
         print(f"{p.stem[:8]}  {m['date']}  tok={m['out_tokens']//1000}k "
               f"err={m['errors']} tools={len(m['tools'])}", file=sys.stderr)
-        cards.append(card(p.stem, m))
-    write_gallery(cards)
+        pairs.append((p.stem, m))
+    render(pairs, 'creatures')
+
+HEADERS = {
+    'zh': '''<h1>生物怪</h1>
+<div class="sub">体型=token量 · 触手=工具 · 瞳孔=你的发言轮数 · ×疤=报错 · 体色=代码浓度 ·
+台词全部来自真实数据 · <b>戳谁谁说话 · 第一次点击后才有声音（浏览器规矩）</b></div>''',
+    'en': '<h1>Session Creatures</h1><div class="sub">size=tokens · tentacles=tools · '
+          'pupil=your turns · scars=errors · hue=code ratio · every line comes from real data · '
+          '<b>poke to make it talk · sound unlocks after first click</b></div>',
+    'ja': '<h1>Session Creatures</h1><div class="sub">体の大きさ=トークン量 · 触手=使ったツール · '
+          '瞳=あなたの発言ターン · ×傷=エラー · 色=コード率 · セリフは全部本物のデータ · '
+          '<b>つつくと喋る · 音は最初のクリックで解禁（ブラウザの決まり）</b></div>',
+}
 
 def write_gallery(cards, filename='creatures.html'):
     if not cards:
@@ -733,10 +787,13 @@ def write_gallery(cards, filename='creatures.html'):
 
     cols = min(len(cards), 3)
     runtime = RUNTIME
+    RESP_ZH = "const RESPONSES = ['真的假的？','厉害了。','我懂。','啾啾。','就这？','羡慕……','嗯哼。','你们听听——'];"
     if LANG == 'en':
-        runtime = runtime.replace(
-            "const RESPONSES = ['真的假的？','厉害了。','我懂。','啾啾。','就这？','羡慕……','嗯哼。','你们听听——'];",
+        runtime = runtime.replace(RESP_ZH,
             "const RESPONSES = ['No way.','Impressive.','I feel you.','Chirp chirp.','That all?','Jealous...','Mmhm.','Listen to this—'];")
+    elif LANG == 'ja':
+        runtime = runtime.replace(RESP_ZH,
+            "const RESPONSES = ['マジで？','すごいじゃん。','わかる〜。','ピヨピヨ。','それだけ？','うらやましい……','ふーん。','聞いてよ——'];")
     out = Path(__file__).parent / filename
     out.write_text(f'''<!doctype html><meta charset="utf-8">
 <title>生物怪</title>
@@ -761,9 +818,7 @@ def write_gallery(cards, filename='creatures.html'):
  .t i{{width:9px;height:9px;border-radius:50%;display:inline-block}}
  .tent,.bodyg,.eyeg,.pupilg{{transform-box:view-box}}
 </style>
-{'<h1>Session Creatures</h1><div class="sub">size=tokens · tentacles=tools · pupil=your turns · scars=errors · hue=code ratio · every line comes from real data · <b>poke to make it talk · sound unlocks after first click</b></div>' if LANG == 'en' else '''<h1>生物怪</h1>
-<div class="sub">体型=token量 · 触手=工具 · 瞳孔=你的发言轮数 · ×疤=报错 · 体色=代码浓度 ·
-台词全部来自真实数据 · <b>戳谁谁说话 · 第一次点击后才有声音（浏览器规矩）</b></div>'''}
+{HEADERS.get(LANG, HEADERS['zh'])}
 <div class="grid">{''.join(cards)}</div>
 {runtime}''')
     print(out)

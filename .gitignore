@@ -8,3 +8,4 @@ pond.html
 __pycache__/
 !docs/pond.png
 creatures-codex.html
+creatures-*.html
