@@ -1,6 +1,36 @@
-# 生物怪 session-creature
+# 生物怪 Session Creatures
 
-> 英文名 Session Creatures。每次 `/end` 收尾时由 Step 5.7 自动生成本场生物怪并打开。
+Grow a living creature from every AI conversation. 把每一场 Claude Code 会话变成一只会呼吸、会看你、会叫、会互相聊天的生物怪。
+
+![pond — a living calendar of your coding life](docs/pond.png)
+
+*The pond: a living calendar. Busier days grow more (and bigger) creatures — a GitHub contribution graph, but alive.*
+
+## Quickstart (English)
+
+Requires **Python 3.8+** and [Claude Code](https://claude.com/claude-code) (creatures grow from your local Claude Code session logs — nothing is uploaded, everything runs on your machine).
+
+```bash
+git clone https://github.com/Jada-Q/session-creature.git
+cd session-creature
+python3 session_creature.py --latest --en   # the conversation you just finished
+python3 session_creature.py --en            # your latest 6 sessions, one creature each
+python3 session_creature.py --pond          # the pond: last 90 days as a living calendar
+```
+
+How a creature grows — every trait comes from real session data:
+
+| trait | data |
+|-------|------|
+| body size | output tokens |
+| tentacles | tools used (one color per tool, length = call count) |
+| pupil | how many turns you spoke |
+| × scars | errors taken |
+| hue | code ratio (warm = chat, cool = code) |
+| voice | seeded triangle-wave chirp — unique per session, same forever |
+| speech | template lines filled with its own real numbers |
+
+Poke a creature and it talks. Hover half a second to pet it. Leave them alone and they chat with each other. Sound unlocks after your first click (browser autoplay rules). `md5(session id)` seeds the RNG, so the same conversation always grows the same creature — your own little rose.
 
 把 Claude Code 会话 JSONL 变成会呼吸、会看你、会叫、会互相聊天的生物。
 每场对话（包括看不到成果的）都留下一只可看、可戳、可听的具象生命。

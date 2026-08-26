@@ -6,3 +6,4 @@ pond.html
 *.wav
 *.png
 __pycache__/
+!docs/pond.png
